@@ -1,5 +1,5 @@
 // Cambia este numero cada vez que subas una version nueva
-const CACHE_NAME = 'mis-finanzas-v27';
+const CACHE_NAME = 'mis-finanzas-v28';
 // Cache aparte para herramientas externas que no cambian (no se borra al actualizar la app)
 const LIBS_CACHE = 'mis-finanzas-libs';
 const SUPABASE_SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';
@@ -7,6 +7,7 @@ const XLSX_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.m
 const FILES_TO_CACHE = [
   './',
   './index.html',
+  './tarjetas.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

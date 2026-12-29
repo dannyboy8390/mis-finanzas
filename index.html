@@ -400,6 +400,30 @@
   .bd-cat{min-width:0;white-space:normal;}
   .bd-amt{white-space:nowrap;}
 
+  /* Tarjetas de credito */
+  .cc{background:#fff;border:1px solid var(--paper-line);border-radius:6px;padding:14px;margin-bottom:12px;}
+  .cc-head,.cc-line{display:flex;justify-content:space-between;gap:12px;}
+  .cc-head{font-size:14px;margin-bottom:8px;}
+  .cc-head span,.cc-line b,.cc-total{font-family:'IBM Plex Mono',monospace;}
+  .cc-total{font-size:26px;font-weight:500;}
+  .cc-total small{display:block;font-family:'Inter',sans-serif;font-size:12px;color:var(--ink-soft);}
+  .cc-due{font-size:13px;font-weight:600;margin:6px 0 10px;}
+  .cc-due.ok,.cc-ok{color:var(--income);} .cc-due.warn{color:var(--accent);} .cc-due.bad,.cc-warn{color:var(--danger);}
+  .cc-line{font-size:13px;padding:4px 0;} .cc-line span{min-width:0;} .cc-line b{font-weight:500;text-align:right;}
+  .cc-item{border-top:1px solid var(--paper-line);}
+  .cc-bar{height:8px;background:var(--paper);border-radius:4px;overflow:hidden;margin:4px 0 6px;} .cc-bar i{display:block;height:100%;background:var(--ink);}
+  .cc-actions{margin:10px 0;}
+  .cc details{border-top:1px solid var(--paper-line);padding:8px 0;} .cc summary{font-size:13px;cursor:pointer;padding:4px 0;}
+  #cc-review{border:1px solid var(--accent);border-radius:6px;background:#fff;padding:14px;margin-top:12px;}
+  #cc-review h3{font-family:'Spectral',serif;font-size:17px;margin:0 0 10px;} #cc-review h4{font-size:13px;margin:14px 0 6px;}
+  #cc-photo{display:none;width:100%;max-height:60vh;object-fit:contain;margin-bottom:12px;background:var(--paper);}
+  #cc-fields{grid-template-columns:1fr 1fr;} .cc-fixed{font-size:11px;color:var(--accent);}
+  .cc-edit{display:grid;grid-template-columns:1fr 1fr 34px;gap:6px;border-top:1px solid var(--paper-line);padding:8px 0;}
+  .cc-edit input,.cc-edit select{width:100%;min-width:0;height:38px;} .cc-edit input[type=text]{grid-column:1/4;}
+  .cc-doubt input[type=date]{border-color:var(--danger);background:var(--expense-bg);}
+  #cc-checks{font-size:13px;line-height:1.45;margin:12px 0;}
+  #cc-scan:disabled{opacity:.6;}
+
   @media (max-width:640px){
     .wrap{padding:20px 16px 48px;}
     .summary{gap:6px;}
@@ -548,6 +572,32 @@
       <p class="banks-note" id="banks-unassigned" style="color:var(--accent);"></p>
     </div>
 
+    <div class="banks-card" id="cards-section">
+      <div class="ledger-head"><h2>Tarjetas de crédito</h2></div>
+      <div id="cards-list"></div>
+      <p id="cards-empty" class="backup-help">Toma una foto del estado de cuenta y la app llena los datos por ti. La foto se lee en tu dispositivo: no se envía ni se guarda.</p>
+      <div class="backup-actions">
+        <button type="button" id="cc-scan" class="backup-primary">📷 Leer estado de cuenta</button>
+        <button type="button" id="cc-manual" class="backup-secondary">Escribir a mano</button>
+      </div>
+      <input type="file" id="cc-file" accept="image/*" style="display:none;">
+      <p id="cc-msg" class="backup-msg" role="status"></p>
+      <div id="cc-review" style="display:none;">
+        <h3>Revisa antes de guardar</h3>
+        <img id="cc-photo" alt="Foto del estado de cuenta">
+        <div class="form-grid" id="cc-fields"></div>
+        <h4>Movimientos (fecha, tipo, descripción, valor, IVA)</h4>
+        <div id="cc-items"></div>
+        <button type="button" id="cc-add-item" class="link-btn">+ Agregar movimiento de la tarjeta</button>
+        <div id="cc-checks"></div>
+        <div class="backup-actions">
+          <button type="button" id="cc-save" class="backup-primary">Guardar estado de cuenta</button>
+          <button type="button" id="cc-cancel" class="backup-secondary">Cancelar</button>
+        </div>
+      </div>
+      <p class="banks-note">Las tarjetas se guardan solo en este dispositivo (aún no en la nube) y se incluyen en el respaldo. No cambian tu saldo hasta que registres el pago.</p>
+    </div>
+
     <div class="breakdown" id="breakdown-section">
       <div class="ledger-head">
         <h2>Gastos principales del mes</h2>
@@ -651,6 +701,7 @@ async function loadEntries(){
   document.getElementById('loading').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   render();
+  await loadCards();
   initCloud();
 }
 
@@ -1211,10 +1262,12 @@ function updateBackupInfo(){
   }
   // Con la nube activa y al dia, no hace falta recordar el respaldo manual
   const cloudOk = typeof cloudUser !== 'undefined' && cloudUser && cloudState === 'ok';
-  const needs = !cloudOk && entries.length > 0 && (!lastBackup || daysSince(lastBackup) >= BACKUP_REMIND_DAYS);
+  // Las tarjetas no van a la nube: si las hay, el respaldo manual sigue siendo necesario
+  const needs = (statements.length > 0 || (!cloudOk && entries.length > 0)) && (!lastBackup || daysSince(lastBackup) >= BACKUP_REMIND_DAYS);
   if(needs){
     bannerText.textContent = lastBackup
-      ? `Llevas ${daysSince(lastBackup)} días sin respaldar tus movimientos.`
+      ? `Llevas ${daysSince(lastBackup)} días sin respaldar tus datos.`
+      : cloudOk ? 'Tus tarjetas aún no tienen respaldo (no se guardan en la nube).'
       : 'Aún no has respaldado tus movimientos. Si pierdes el celular, se pierden.';
     banner.style.display = 'flex';
   }else{
@@ -1234,7 +1287,8 @@ function downloadBackup(){
     version: 1,
     exportedAt: new Date().toISOString(),
     entries,
-    categories
+    categories,
+    cards: statements
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -1249,7 +1303,7 @@ function downloadBackup(){
   lastBackup = data.exportedAt;
   storeSet('lastBackup', 'mis-finanzas-ultimo-respaldo', lastBackup);
   updateBackupInfo();
-  showBackupMsg(`Respaldo descargado (${entries.length} movimientos). Búscalo en Descargas y guárdalo en Google Drive o envíatelo por WhatsApp.`, true);
+  showBackupMsg(`Respaldo descargado (${entries.length} movimientos y ${statements.length} estados de tarjeta). Búscalo en Descargas y guárdalo en Google Drive o envíatelo por WhatsApp.`, true);
 }
 document.querySelectorAll('.backup-dl').forEach(b => b.addEventListener('click', downloadBackup));
 
@@ -1372,6 +1426,11 @@ function buildWorkbook(){
   X.utils.book_append_sheet(wb, wsRes, 'Resumen');
   X.utils.book_append_sheet(wb, wsPm, 'Por mes');
   X.utils.book_append_sheet(wb, wsGc, 'Gastos por categoria');
+  if(statements.length){
+    const {res: cardRes, det: cardDet} = cardRows();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(cardRes), 'Tarjetas');
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(cardDet), 'Tarjetas detalle');
+  }
   return wb;
 }
 
@@ -1422,11 +1481,16 @@ restoreFile.addEventListener('change', async () => {
     showBackupMsg('Ese archivo no es un respaldo válido de la app.');
     return;
   }
+  if(data.cards !== undefined && !(Array.isArray(data.cards) && data.cards.every(isValidStatement))){
+    showBackupMsg('Las tarjetas de ese respaldo están dañadas. No se restauró nada.');
+    return;
+  }
   pendingRestore = data;
   const fecha = data.exportedAt ? ` del ${prettyDate(data.exportedAt)}` : '';
   document.getElementById('restore-text').textContent =
     `El respaldo${fecha} tiene ${data.entries.length} movimientos. ` +
-    `Esto reemplazará los ${entries.length} movimientos que tienes ahora en este dispositivo.`;
+    `Esto reemplazará los ${entries.length} movimientos que tienes ahora en este dispositivo.` +
+    (data.cards ? ` También reemplazará tus ${statements.length} estados de tarjeta por los ${data.cards.length} del respaldo.` : '');
   document.getElementById('restore-confirm').style.display = 'block';
 });
 
@@ -1450,6 +1514,7 @@ document.getElementById('restore-yes').addEventListener('click', async () => {
   entries.forEach(e => { if(!hasCategory(e.category)) categories.push(e.category); });
   await saveEntries();
   await saveCategories();
+  if(data.cards){ statements = data.cards; await saveCards(); renderCards(); }  // respaldos antiguos no traen tarjetas
   // En la nube: reemplazar todo por el contenido del respaldo
   const ops = [{t:'delall'}];
   for(let i = 0; i < entries.length; i += 500) ops.push({t:'up', es: entries.slice(i, i + 500)});
@@ -1720,8 +1785,9 @@ function initCloud(){
       setTimeout(() => {
         clearLocalCopy();
         showBlock('Sesión cerrada',
-          'Tu sesión se cerró en este dispositivo y se borró la copia de tus datos guardada aquí. ' +
-          'Tus datos siguen seguros en la nube: entra de nuevo con tu correo y contraseña para verlos.');
+          'Tu sesión se cerró en este dispositivo y se borró la copia de tus movimientos guardada aquí. ' +
+          (statements.length ? 'Tus tarjetas siguen en este dispositivo. ' : '') +
+          'Tus movimientos siguen seguros en la nube: entra de nuevo con tu correo y contraseña para verlos.');
       }, 0);
     }
     localSignOut = false;
@@ -1777,7 +1843,8 @@ function initCloud(){
     clearLocalCopy();
     cloudState = 'off';
     renderCloud();
-    showCloudMsg('Cerraste sesión en este dispositivo. Tus datos siguen en la nube.', true);
+    showCloudMsg('Cerraste sesión en este dispositivo. Tus movimientos siguen en la nube.' +
+      (statements.length ? ' Tus tarjetas siguen guardadas en este dispositivo.' : ''), true);
   });
 
   // Cierra la sesion en TODOS los dispositivos (por ejemplo, si pierdes el celular)
@@ -1837,6 +1904,9 @@ function initCloud(){
   renderCloud();
 }
 
+</script>
+<script src="tarjetas.js"></script>
+<script>
 loadEntries();
 
 if('serviceWorker' in navigator){
